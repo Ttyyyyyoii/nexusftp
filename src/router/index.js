@@ -5,6 +5,11 @@ const routes = [
   {
     path: '/',
     name: 'Home',
+    redirect: '/files'
+  },
+  {
+    path: '/landing',
+    name: 'Landing',
     component: () => import('@/views/HomePage.vue')
   },
   {
@@ -104,7 +109,7 @@ const routes = [
   }
 ]
 
-// Détecter si on est dans Electron (via la variable injectée par preload.js ou user agent)
+// Détection de l'environnement (Electron desktop vs Web)
 const isElectron = window?.electronAPI?.isElectron === true ||
   navigator.userAgent.toLowerCase().includes('electron')
 
@@ -116,15 +121,15 @@ const router = createRouter({
   }
 })
 
-// Redirect PWA standalone mode: skip homepage, go directly to app
+// Gestion du mode autonome PWA
 const isPWA = () => window.matchMedia('(display-mode: standalone)').matches ||
-                    window.navigator.standalone === true
+  window.navigator.standalone === true
 
 let pwaRedirectDone = false
 router.beforeEach((to) => {
+  // Redirection directe vers les fichiers ou la connexion en mode PWA
   if (!pwaRedirectDone && to.name === 'Home' && isPWA()) {
     pwaRedirectDone = true
-    // On importe dynamiquement le store pour éviter les problèmes de timing
     import('@/stores/connection').then(({ useConnectionStore }) => {
       const store = useConnectionStore()
       if (store.isConnected) {
@@ -133,10 +138,11 @@ router.beforeEach((to) => {
         router.replace('/connect')
       }
     })
-    return false // bloque la navigation vers Home
+    return false
   }
 })
 
+// Mise à jour dynamique du titre du document
 router.afterEach((to) => {
   const baseTitle = 'NexusFTP - Client FTP & SFTP Premium En Ligne'
   if (to.name && to.name !== 'Home') {
@@ -146,7 +152,7 @@ router.afterEach((to) => {
   }
 })
 
-// Initialize tracker
+// Suivi d'audience et navigation
 tracker.init(router)
 
 export default router

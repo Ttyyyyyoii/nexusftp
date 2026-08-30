@@ -20,9 +20,9 @@ export const useSettingsStore = defineStore('settings', {
       if (state.isPremium) {
         return {
           maxSimultaneous: 10,
-          maxFileSize: 512, // in MB
-          maxSavedConnections: 999, // unlimited
-          maxHistory: 999, // unlimited
+          maxFileSize: 512,
+          maxSavedConnections: 999,
+          maxHistory: 999,
           maxRetries: 10,
           allowRetry: true,
           allowTimeoutChange: true,
@@ -31,11 +31,11 @@ export const useSettingsStore = defineStore('settings', {
       } else {
         return {
           maxSimultaneous: 2,
-          maxFileSize: 256, // in MB
+          maxFileSize: 256,
           maxSavedConnections: 2,
           maxHistory: 10,
           maxRetries: 3,
-          allowRetry: true, // changed to true for free tier too
+          allowRetry: true,
           allowTimeoutChange: false,
           allowTransferModeChange: false
         }
@@ -83,7 +83,6 @@ export const useSettingsStore = defineStore('settings', {
     deactivatePremium() {
       this.isPremium = false
       localStorage.setItem('isPremium', 'false')
-      // Reset settings to free limits
       this.transferSettings.maxSimultaneous = Math.min(this.transferSettings.maxSimultaneous, 2)
       this.transferSettings.maxFileSize = Math.min(this.transferSettings.maxFileSize, 256)
       this.transferSettings.retries = Math.min(this.transferSettings.retries || 3, 3)
@@ -103,14 +102,13 @@ export const useSettingsStore = defineStore('settings', {
       if (stored) {
         const parsed = JSON.parse(stored)
         if (parsed.transferSettings) {
-            // Apply free limits if not premium
-            if (!this.isPremium) {
-                parsed.transferSettings.maxSimultaneous = Math.min(parsed.transferSettings.maxSimultaneous || 2, 2)
-                parsed.transferSettings.maxFileSize = Math.min(parsed.transferSettings.maxFileSize || 256, 256)
-                parsed.transferSettings.retries = Math.min(parsed.transferSettings.retries || 3, 3)
-                parsed.transferSettings.timeout = 30
-                parsed.transferSettings.transferMode = 'binary'
-            }
+          if (!this.isPremium) {
+            parsed.transferSettings.maxSimultaneous = Math.min(parsed.transferSettings.maxSimultaneous || 2, 2)
+            parsed.transferSettings.maxFileSize = Math.min(parsed.transferSettings.maxFileSize || 256, 256)
+            parsed.transferSettings.retries = Math.min(parsed.transferSettings.retries || 3, 3)
+            parsed.transferSettings.timeout = 30
+            parsed.transferSettings.transferMode = 'binary'
+          }
         }
         Object.assign(this, parsed)
       }

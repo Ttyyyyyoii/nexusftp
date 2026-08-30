@@ -24,14 +24,12 @@ export default {
   async mounted() {
     this.settingsStore.restore()
 
-    // Warm-up du backend Render avant de cacher le splash
+    // Vérification de la disponibilité du backend au démarrage
     const splash = document.getElementById('splash-screen')
     if (splash) {
       const statusEl = splash.querySelector('.splash-subtitle')
-
-      // On ping le backend. S'il dort (cold start Render), on affiche un message
       let backendReady = false
-      const MAX_WAIT = 60000 // 60 secondes max
+      const MAX_WAIT = 60000
       const POLL_INTERVAL = 2500
       const startTime = Date.now()
 
@@ -43,31 +41,27 @@ export default {
         return false
       }
 
-      // Premier essai immédiat
       backendReady = await checkBackend()
 
       if (!backendReady && statusEl) {
-        statusEl.textContent = '⏳ Démarrage du serveur…'
+        statusEl.textContent = 'Démarrage du serveur…'
       }
 
-      // Polling tant que pas prêt
       while (!backendReady && (Date.now() - startTime) < MAX_WAIT) {
         await new Promise(r => setTimeout(r, POLL_INTERVAL))
         backendReady = await checkBackend()
 
-        // Mise à jour du message avec le temps écoulé
         if (!backendReady && statusEl) {
           const elapsed = Math.round((Date.now() - startTime) / 1000)
-          statusEl.textContent = `⏳ Démarrage du serveur… (${elapsed}s)`
+          statusEl.textContent = `Démarrage du serveur… (${elapsed}s)`
         }
       }
 
-      // Cacher le splash screen
       splash.classList.add('hidden')
       setTimeout(() => splash.remove(), 600)
     }
 
-    // Keep-alive ping pour empêcher Render de se rendormir (toutes les 10 min)
+    // Ping régulier de maintien de session backend
     this.pingInterval = setInterval(() => {
       fetch(`${API_BASE}/ping.php`).catch(() => {})
     }, 10 * 60 * 1000)

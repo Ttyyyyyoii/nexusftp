@@ -51,10 +51,9 @@ export default {
     return {
       connectionStore: useConnectionStore(),
       menuItems: [
-        { path: '/', label: 'nav.home', icon: 'Home' },
+        { path: '/files', label: 'nav.files', icon: 'FolderOpen' },
         { path: '/connect', label: 'nav.connect', icon: 'Plug' },
         { path: '/dashboard', label: 'nav.dashboard', icon: 'LayoutDashboard' },
-        { path: '/files', label: 'nav.files', icon: 'FolderOpen' },
         { path: '/gallery', label: 'nav.gallery', icon: 'Images' },
         { path: '/permissions', label: 'nav.permissions', icon: 'ShieldCheck' },
         { path: '/terminal', label: 'nav.terminal', icon: 'TerminalSquare' },
