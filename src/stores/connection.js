@@ -229,7 +229,29 @@ export const useConnectionStore = defineStore('connection', {
         if (!response.data.success) throw new Error(response.data.message || 'Upload failed')
         return response.data
       } catch (err) {
-        // Extract the actual PHP error message from the response body (4xx errors)
+        if (err.response && err.response.status === 401) {
+          const activeSession = this.activeSession
+          const info = activeSession?.connectionInfo
+          if (info && info.password) {
+            const pass = this.getDecryptedPassword(info.password)
+            if (pass) {
+              try {
+                const reconnectRes = await axios.post(`${API_BASE}/connect.php`, {
+                  host: info.host, port: info.port, username: info.username,
+                  password: pass, type: info.type, passive: true
+                })
+                if (reconnectRes.data.success) {
+                  activeSession.sessionId = reconnectRes.data.sessionId
+                  this.activeSessionId = activeSession.sessionId
+                  this.persist()
+                  return await this.uploadFile(file, remotePath)
+                }
+              } catch (reconnectErr) {
+                console.error('Auto-reconnect during upload failed', reconnectErr)
+              }
+            }
+          }
+        }
         const phpMessage = err.response?.data?.message
         throw new Error(phpMessage || err.message || 'Upload failed')
       }

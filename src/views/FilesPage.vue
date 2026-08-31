@@ -506,15 +506,17 @@ export default {
     async saveFileEdit() {
       this.isEditingFile = true;
       try {
-        const blob = new Blob([this.fileEditorContent], { type: 'text/plain' });
-        const newFile = new File([blob], this.fileEditorFile.name, { type: 'text/plain' });
+        const BlobConstructor = window.Blob || Blob;
+        const FileConstructor = window.File || File;
+        const blob = new BlobConstructor([this.fileEditorContent], { type: 'text/plain;charset=utf-8' });
+        const newFile = new FileConstructor([blob], this.fileEditorFile.name, { type: 'text/plain;charset=utf-8' });
         await this.connectionStore.uploadFile(newFile, this.connectionStore.currentPath);
         this.showFileEditor = false;
         this.showToast('Fichier sauvegardé avec succès', 'success');
         await this.refreshRemote();
       } catch (err) {
         this.showToast(`Erreur lors de la sauvegarde: ${err.message}`, 'error');
-        if (err.message.toLowerCase().match(/(session|connect|login|authentification|401)/)) {
+        if (err.message && err.message.toLowerCase().match(/(session|connect|login|authentification|401)/)) {
           this.showSessionExpiredModal = true;
         }
       } finally {
