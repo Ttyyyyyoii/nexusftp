@@ -1,5 +1,6 @@
 <?php
-error_reporting(0); // Supprime les warnings sans changer la logique
+error_reporting(E_ALL);
+ini_set('display_errors', 0);
 require_once __DIR__ . '/../config.php';
 $sessionId = $_POST['sessionId'] ?? '';
 $remotePath = $_POST['remotePath'] ?? '/';
@@ -43,8 +44,17 @@ try {
         @ssh2_sftp_mkdir($sftp, $normalizedPath, 0755, true);
 
         $remoteFile = rtrim($normalizedPath, '/') . '/' . ltrim($remoteName, '/');
-        $stream = @fopen("ssh2.sftp://{$sftpResId}{$remoteFile}", 'w');
-        if (!$stream) sendError("Impossible de créer le fichier distant : " . $remoteFile);
+
+        // Capture les warnings PHP pour donner un message d'erreur précis
+        $fopenError = '';
+        set_error_handler(function($errno, $errstr) use (&$fopenError) {
+            $fopenError = $errstr;
+            return true;
+        });
+        $stream = fopen("ssh2.sftp://{$sftpResId}{$remoteFile}", 'w');
+        restore_error_handler();
+
+        if (!$stream) sendError("Échec ouverture fichier distant [{$remoteFile}] : {$fopenError}");
         $local = fopen($file['tmp_name'], 'r');
         while (!feof($local)) fwrite($stream, fread($local, CHUNK_SIZE));
         fclose($local); fclose($stream);
