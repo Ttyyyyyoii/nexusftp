@@ -130,7 +130,7 @@
             </div>
             <div class="flex justify-between items-center text-xs font-semibold px-0.5">
               <span class="text-surface-500 dark:text-surface-400">
-                {{ globalLoader.progress }} / {{ globalLoader.total }} éléments
+                {{ globalLoader.progress || 0 }} élément(s) supprimé(s)
               </span>
               <span class="text-rose-600 dark:text-rose-400 font-black text-sm">
                 {{ globalLoader.percent || 0 }}%

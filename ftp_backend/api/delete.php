@@ -21,16 +21,15 @@ if ($stream) {
     while (ob_get_level() > 0) ob_end_flush();
 }
 
-function sendStreamProgress($msg, $progress = 0, $total = 0) {
+function sendStreamProgress($msg, $percent = 0, $deletedCount = 0) {
     global $stream;
     if ($stream) {
-        $percent = $total > 0 ? min(100, round(($progress / $total) * 100)) : 0;
+        $percentInt = min(100, max(0, round($percent)));
         $payload = [
             'status' => 'progress',
             'message' => $msg,
-            'progress' => $progress,
-            'total' => $total,
-            'percent' => $percent
+            'progress' => $deletedCount,
+            'percent' => $percentInt
         ];
         echo "data: " . json_encode($payload) . "\n\n";
         echo str_pad('', 4096) . "\n";
@@ -45,43 +44,23 @@ if (!$session) sendError('Invalid or expired session', 401);
 $password = decryptPassword($session['password']);
 
 try {
-    $allFiles = [];
-    $allDirs = [];
+    $deletedCount = 0;
+    $numTopItems = count($items);
+    $weightPerTopItem = 100 / max(1, $numTopItems);
+
+    sendStreamProgress("Démarrage de la suppression...", 0, 0);
 
     if ($session['type'] === 'sftp') {
         $connection = ssh2_connect($session['host'], $session['port']);
         ssh2_auth_password($connection, $session['username'], $password);
         $sftp = ssh2_sftp($connection);
-        
-        sendStreamProgress("Inventaire des éléments à supprimer...", 0, count($items));
-        foreach ($items as $item) {
+
+        foreach ($items as $index => $item) {
             $name = $item['name'];
             $isDirectory = $item['isDirectory'] ?? false;
             $fullPath = rtrim($path, '/') . '/' . ltrim($name, '/');
-            if ($isDirectory) {
-                collectSFTPTargets($sftp, $fullPath, $allFiles, $allDirs);
-                $allDirs[] = $fullPath;
-            } else {
-                $allFiles[] = $fullPath;
-            }
-        }
-
-        $totalItems = count($allFiles) + count($allDirs);
-        if ($totalItems === 0) $totalItems = 1;
-        $currentIndex = 0;
-
-        foreach ($allFiles as $filePath) {
-            $currentIndex++;
-            $bn = basename($filePath);
-            sendStreamProgress("Suppression de $bn...", $currentIndex, $totalItems);
-            @ssh2_sftp_unlink($sftp, $filePath);
-        }
-
-        foreach ($allDirs as $dirPath) {
-            $currentIndex++;
-            $bn = basename($dirPath);
-            sendStreamProgress("Suppression du dossier $bn...", $currentIndex, $totalItems);
-            @ssh2_sftp_rmdir($sftp, $dirPath);
+            $startPercent = $index * $weightPerTopItem;
+            deleteSFTPDirect($sftp, $fullPath, $isDirectory, $startPercent, $weightPerTopItem, $deletedCount);
         }
     } else {
         $timeout = 30;
@@ -90,53 +69,24 @@ try {
         ftp_login($conn, $session['username'], $password);
         ftp_pasv($conn, $session['passive'] ?? true);
 
-        sendStreamProgress("Inventaire des éléments à supprimer...", 0, count($items));
-        foreach ($items as $item) {
+        foreach ($items as $index => $item) {
             $name = $item['name'];
             $isDirectory = $item['isDirectory'] ?? false;
             $fullPath = rtrim($path, '/') . '/' . ltrim($name, '/');
-            if ($isDirectory) {
-                collectFTPTargets($conn, $fullPath, $session, $password, $allFiles, $allDirs);
-                $allDirs[] = $fullPath;
-            } else {
-                $allFiles[] = $fullPath;
-            }
-        }
-
-        $totalItems = count($allFiles) + count($allDirs);
-        if ($totalItems === 0) $totalItems = 1;
-        $currentIndex = 0;
-
-        foreach ($allFiles as $filePath) {
-            $currentIndex++;
-            $bn = basename($filePath);
-            sendStreamProgress("Suppression de $bn...", $currentIndex, $totalItems);
-            $del = @ftp_delete($conn, $filePath);
-            if (!$del) {
-                @ftp_raw($conn, 'DELE ' . $filePath);
-            }
-        }
-
-        foreach ($allDirs as $dirPath) {
-            $currentIndex++;
-            $bn = basename($dirPath);
-            sendStreamProgress("Suppression du dossier $bn...", $currentIndex, $totalItems);
-            $rmdir = @ftp_rmdir($conn, $dirPath);
-            if (!$rmdir) {
-                @ftp_raw($conn, 'RMD ' . $dirPath);
-            }
+            $startPercent = $index * $weightPerTopItem;
+            deleteFTPDirect($conn, $fullPath, $isDirectory, $startPercent, $weightPerTopItem, $session, $password, $deletedCount);
         }
 
         @ftp_close($conn);
     }
 
-    sendStreamProgress("Suppression terminée !", $totalItems, $totalItems);
+    sendStreamProgress("Suppression terminée !", 100, $deletedCount);
 
     if ($stream) {
-        echo "data: " . json_encode(array_merge(['success' => true, 'timestamp' => date('c')], ['message' => 'Items deleted'])) . "\n\n";
+        echo "data: " . json_encode(array_merge(['success' => true, 'timestamp' => date('c')], ['message' => 'Items deleted', 'deletedCount' => $deletedCount])) . "\n\n";
         @flush();
     } else {
-        sendSuccess(['message' => 'Items deleted']);
+        sendSuccess(['message' => 'Items deleted', 'deletedCount' => $deletedCount]);
     }
 } catch (Exception $e) {
     if ($stream) {
@@ -326,39 +276,87 @@ function deleteFTPDir(&$conn, $path, $session, $password, &$deleteLog) {
     return $rmdir;
 }
 
-function collectSFTPTargets($sftp, $path, &$files, &$dirs) {
-    $sftpId = is_resource($sftp) ? (int)$sftp : spl_object_id($sftp);
-    $dir = @opendir("ssh2.sftp://" . $sftpId . $path);
-    if ($dir) { 
-        while (($file = readdir($dir)) !== false) { 
-            if ($file === '.' || $file === '..') continue; 
-            $full = rtrim($path, '/') . '/' . $file; 
-            $stat = @ssh2_sftp_stat($sftp, $full); 
-            if ($stat && ($stat['mode'] & 0040000)) {
-                collectSFTPTargets($sftp, $full, $files, $dirs);
-                $dirs[] = $full;
-            } else {
-                $files[] = $full;
-            }
-        } 
-        closedir($dir); 
+function deleteSFTPDirect($sftp, $fullPath, $isDirectory, $startPercent, $weightPercent, &$deletedCount) {
+    if (!$isDirectory) {
+        $deletedCount++;
+        $bn = basename($fullPath);
+        @ssh2_sftp_unlink($sftp, $fullPath);
+        $currentP = min(99.9, $startPercent + $weightPercent);
+        sendStreamProgress("Suppression de $bn...", $currentP, $deletedCount);
+        return;
     }
-}
 
-function collectFTPTargets(&$conn, $path, $session, $password, &$files, &$dirs) {
-    $entries = robust_nlist($conn, $path, $session, $password);
-    if (is_array($entries)) {
-        foreach ($entries as $entry) {
-            $bn = basename($entry);
-            if ($bn === '.' || $bn === '..') continue;
-            $entryPath = rtrim($path, '/') . '/' . $bn;
-            if (isRemoteDirectory($conn, $entryPath)) {
-                collectFTPTargets($conn, $entryPath, $session, $password, $files, $dirs);
-                $dirs[] = $entryPath;
-            } else {
-                $files[] = $entryPath;
-            }
+    $sftpId = is_resource($sftp) ? (int)$sftp : spl_object_id($sftp);
+    $dir = @opendir("ssh2.sftp://" . $sftpId . $fullPath);
+    $entries = [];
+    if ($dir) {
+        while (($file = readdir($dir)) !== false) {
+            if ($file === '.' || $file === '..') continue;
+            $entries[] = $file;
+        }
+        closedir($dir);
+    }
+
+    $count = count($entries);
+    if ($count > 0) {
+        $subWeight = ($weightPercent * 0.9) / $count;
+        foreach ($entries as $i => $file) {
+            $subPath = rtrim($fullPath, '/') . '/' . $file;
+            $stat = @ssh2_sftp_stat($sftp, $subPath);
+            $isSubDir = ($stat && ($stat['mode'] & 0040000));
+            $subStart = $startPercent + ($i * $subWeight);
+            deleteSFTPDirect($sftp, $subPath, $isSubDir, $subStart, $subWeight, $deletedCount);
         }
     }
+
+    $deletedCount++;
+    $bn = basename($fullPath);
+    @ssh2_sftp_rmdir($sftp, $fullPath);
+    $currentP = min(99.9, $startPercent + $weightPercent);
+    sendStreamProgress("Suppression du dossier $bn...", $currentP, $deletedCount);
+}
+
+function deleteFTPDirect(&$conn, $fullPath, $isDirectory, $startPercent, $weightPercent, $session, $password, &$deletedCount) {
+    if (!$isDirectory) {
+        $deletedCount++;
+        $bn = basename($fullPath);
+        $del = @ftp_delete($conn, $fullPath);
+        if (!$del) {
+            @ftp_raw($conn, 'DELE ' . $fullPath);
+        }
+        $currentP = min(99.9, $startPercent + $weightPercent);
+        sendStreamProgress("Suppression de $bn...", $currentP, $deletedCount);
+        return;
+    }
+
+    $subEntries = robust_nlist($conn, $fullPath, $session, $password);
+    $entries = [];
+    if (is_array($subEntries)) {
+        foreach ($subEntries as $entry) {
+            $bn = basename($entry);
+            if ($bn === '.' || $bn === '..') continue;
+            $entries[] = $bn;
+        }
+    }
+
+    $count = count($entries);
+    if ($count > 0) {
+        $subWeight = ($weightPercent * 0.9) / $count;
+        foreach ($entries as $i => $bn) {
+            $subPath = rtrim($fullPath, '/') . '/' . $bn;
+            $isSubDir = isRemoteDirectory($conn, $subPath);
+            $subStart = $startPercent + ($i * $subWeight);
+            deleteFTPDirect($conn, $subPath, $isSubDir, $subStart, $subWeight, $session, $password, $deletedCount);
+        }
+    }
+
+    $deletedCount++;
+    $bn = basename($fullPath);
+    $rmdir = @ftp_rmdir($conn, $fullPath);
+    if (!$rmdir) {
+        @ftp_raw($conn, 'RMD ' . $fullPath);
+    }
+    $currentP = min(99.9, $startPercent + $weightPercent);
+    sendStreamProgress("Suppression du dossier $bn...", $currentP, $deletedCount);
 }
 ?>
