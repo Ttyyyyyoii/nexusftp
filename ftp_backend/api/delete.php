@@ -21,10 +21,12 @@ if ($stream) {
     while (ob_get_level() > 0) ob_end_flush();
 }
 
+$deletedCount = 0;
 function sendStreamProgress($msg) {
-    global $stream;
+    global $stream, $deletedCount;
+    $deletedCount++;
     if ($stream) {
-        echo "data: " . json_encode(['status' => 'progress', 'message' => $msg]) . "\n\n";
+        echo "data: " . json_encode(['status' => 'progress', 'message' => $msg, 'deletedCount' => $deletedCount]) . "\n\n";
         echo str_pad('', 4096) . "\n";
         @flush();
     }

@@ -128,6 +128,11 @@
               {{ Math.round((globalLoader.progress / globalLoader.total) * 100) }}%
             </p>
           </div>
+          <div v-else-if="globalLoader.showIndeterminate" class="w-full flex flex-col gap-1">
+            <div class="w-full bg-surface-100 dark:bg-surface-700 rounded-full h-2 overflow-hidden relative">
+              <div class="absolute inset-y-0 left-0 bg-primary-500 rounded-full w-1/3 animate-indeterminate"></div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -256,6 +261,30 @@
 </template>
 
 <style scoped>
+.file-list-move,
+.file-list-enter-active,
+.file-list-leave-active {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.file-list-enter-from,
+.file-list-leave-to {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.file-list-leave-active {
+  position: absolute;
+}
+
+@keyframes indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+.animate-indeterminate {
+  animation: indeterminate 1.5s infinite linear;
+}
+
 .modal-fade-enter-active, .modal-fade-leave-active { transition: opacity 0.25s ease; }
 .modal-fade-enter-from, .modal-fade-leave-to { opacity: 0; }
 .modal-scale-enter-active, .modal-scale-leave-active { transition: transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.2s ease; }
@@ -591,7 +620,8 @@ export default {
         title: 'Suppression en cours', 
         message: `Préparation de la suppression...`,
         progress: 0,
-        total: 0
+        total: 0,
+        showIndeterminate: true
       };
       let successCount = 0;
       try { 
@@ -600,8 +630,8 @@ export default {
         await this.connectionStore.deleteRemoteItems(
           items, 
           this.connectionStore.currentPath, 
-          (progressMsg) => {
-            this.globalLoader.message = progressMsg;
+          (progressMsg, count) => {
+            this.globalLoader.message = count ? `${progressMsg} (${count} fichiers parcourus)` : progressMsg;
           }
         ); 
         successCount = items.length;
