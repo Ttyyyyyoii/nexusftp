@@ -74,12 +74,12 @@ try {
                 $current .= '/' . $part;
                 if (!@ftp_chdir($conn, $current)) {
                     @ftp_mkdir($conn, $current);
-                    @ftp_chdir($conn, $current);
                 }
             }
         }
         
-        $success = @ftp_put($conn, $remoteName, $file['tmp_name'], FTP_BINARY);
+        $remoteFile = rtrim($remotePath, '/') . '/' . $remoteName;
+        $success = @ftp_put($conn, $remoteFile, $file['tmp_name'], FTP_BINARY);
         @ftp_close($conn);
         
         // Fallback cURL si la methode standard echoue
