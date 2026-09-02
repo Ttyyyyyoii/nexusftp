@@ -34,30 +34,47 @@ $password = decryptPassword($session['password']);
 
 try {
     if ($session['type'] === 'sftp') {
-        $connection = ssh2_connect($session['host'], $session['port']);
-        ssh2_auth_password($connection, $session['username'], $password);
-        $sftp = ssh2_sftp($connection);
-        $sftpResId = is_resource($sftp) ? (int)$sftp : spl_object_id($sftp);
+        // Connexion SSH robuste avec vérification
+        $connection = @ssh2_connect($session['host'], $session['port']);
+        if (!$connection) throw new Exception('Connexion SSH impossible vers ' . $session['host'] . ':' . $session['port']);
 
-        // Crée l'arborescence distante si nécessaire (silencieux si elle existe déjà)
+        if (!@ssh2_auth_password($connection, $session['username'], $password)) {
+            throw new Exception('Authentification SSH échouée (login/mot de passe incorrect ?)');
+        }
+
+        $sftp = @ssh2_sftp($connection);
+        if (!$sftp) throw new Exception('Impossible d\'initialiser le sous-système SFTP');
+
         $normalizedPath = '/' . trim($remotePath, '/');
+        $remoteFile     = rtrim($normalizedPath, '/') . '/' . ltrim($remoteName, '/');
+
+        // Crée le dossier distant si besoin
         @ssh2_sftp_mkdir($sftp, $normalizedPath, 0755, true);
 
-        $remoteFile = rtrim($normalizedPath, '/') . '/' . ltrim($remoteName, '/');
+        // Méthode 1 : ssh2_scp_send (plus fiable que le stream wrapper ssh2.sftp://)
+        $sent = function_exists('ssh2_scp_send')
+            ? @ssh2_scp_send($connection, $file['tmp_name'], $remoteFile, 0644)
+            : false;
 
-        // Capture les warnings PHP pour donner un message d'erreur précis
-        $fopenError = '';
-        set_error_handler(function($errno, $errstr) use (&$fopenError) {
-            $fopenError = $errstr;
-            return true;
-        });
-        $stream = fopen("ssh2.sftp://{$sftpResId}{$remoteFile}", 'w');
-        restore_error_handler();
+        if (!$sent) {
+            // Méthode 2 : stream wrapper ssh2.sftp:// (fallback)
+            $sftpResId = is_resource($sftp) ? (int)$sftp : spl_object_id($sftp);
+            $fopenErr  = '';
+            set_error_handler(function($no, $str) use (&$fopenErr) { $fopenErr = $str; return true; });
+            $stream = fopen("ssh2.sftp://{$sftpResId}{$remoteFile}", 'w');
+            restore_error_handler();
 
-        if (!$stream) sendError("Échec ouverture fichier distant [{$remoteFile}] : {$fopenError}");
-        $local = fopen($file['tmp_name'], 'r');
-        while (!feof($local)) fwrite($stream, fread($local, CHUNK_SIZE));
-        fclose($local); fclose($stream);
+            if (!$stream) {
+                throw new Exception(
+                    "Impossible d'envoyer le fichier '{$remoteFile}'" .
+                    ($fopenErr ? " : {$fopenErr}" : ' (vérifiez les permissions sur le serveur)')
+                );
+            }
+            $local = fopen($file['tmp_name'], 'r');
+            while (!feof($local)) fwrite($stream, fread($local, CHUNK_SIZE));
+            fclose($local);
+            fclose($stream);
+        }
     } else {
         $timeout = 30;
         $conn = false;
