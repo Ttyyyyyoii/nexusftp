@@ -1,6 +1,5 @@
 <?php
-error_reporting(E_ALL);
-ini_set('display_errors', 0);
+error_reporting(0); // Supprime les warnings sans changer la logique
 require_once __DIR__ . '/../config.php';
 $sessionId = $_POST['sessionId'] ?? '';
 $remotePath = $_POST['remotePath'] ?? '/';
@@ -34,47 +33,19 @@ $password = decryptPassword($session['password']);
 
 try {
     if ($session['type'] === 'sftp') {
-        // Connexion SSH robuste avec vérification
-        $connection = @ssh2_connect($session['host'], $session['port']);
-        if (!$connection) throw new Exception('Connexion SSH impossible vers ' . $session['host'] . ':' . $session['port']);
-
-        if (!@ssh2_auth_password($connection, $session['username'], $password)) {
-            throw new Exception('Authentification SSH échouée (login/mot de passe incorrect ?)');
-        }
-
-        $sftp = @ssh2_sftp($connection);
-        if (!$sftp) throw new Exception('Impossible d\'initialiser le sous-système SFTP');
-
-        $normalizedPath = '/' . trim($remotePath, '/');
-        $remoteFile     = rtrim($normalizedPath, '/') . '/' . ltrim($remoteName, '/');
-
-        // Crée le dossier distant si besoin
-        @ssh2_sftp_mkdir($sftp, $normalizedPath, 0755, true);
-
-        // Méthode 1 : ssh2_scp_send (plus fiable que le stream wrapper ssh2.sftp://)
-        $sent = function_exists('ssh2_scp_send')
-            ? @ssh2_scp_send($connection, $file['tmp_name'], $remoteFile, 0644)
-            : false;
-
-        if (!$sent) {
-            // Méthode 2 : stream wrapper ssh2.sftp:// (fallback)
-            $sftpResId = is_resource($sftp) ? (int)$sftp : spl_object_id($sftp);
-            $fopenErr  = '';
-            set_error_handler(function($no, $str) use (&$fopenErr) { $fopenErr = $str; return true; });
-            $stream = fopen("ssh2.sftp://{$sftpResId}{$remoteFile}", 'w');
-            restore_error_handler();
-
-            if (!$stream) {
-                throw new Exception(
-                    "Impossible d'envoyer le fichier '{$remoteFile}'" .
-                    ($fopenErr ? " : {$fopenErr}" : ' (vérifiez les permissions sur le serveur)')
-                );
-            }
-            $local = fopen($file['tmp_name'], 'r');
-            while (!feof($local)) fwrite($stream, fread($local, CHUNK_SIZE));
-            fclose($local);
-            fclose($stream);
-        }
+        $connection = ssh2_connect($session['host'], $session['port']);
+        ssh2_auth_password($connection, $session['username'], $password);
+        $sftp = ssh2_sftp($connection);
+        
+        // Create remote directory tree if needed (silent, ignore if already exists)
+        @ssh2_sftp_mkdir($sftp, $remotePath, 0755, true);
+        
+        $remoteFile = rtrim($remotePath, '/') . '/' . $remoteName;
+        $stream = @fopen("ssh2.sftp://" . intval($sftp) . $remoteFile, 'w');
+        if (!$stream) sendError("Cannot create remote file: " . $remoteFile);
+        $local = fopen($file['tmp_name'], 'r');
+        while (!feof($local)) fwrite($stream, fread($local, CHUNK_SIZE));
+        fclose($local); fclose($stream);
     } else {
         $timeout = 30;
         $conn = false;
@@ -134,6 +105,33 @@ try {
                 curl_setopt($ch, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
                 curl_setopt($ch, CURLOPT_FTP_USE_EPSV, false);
                 curl_setopt($ch, CURLOPT_FTP_USE_EPRT, false);
+                curl_setopt($ch, CURLOPT_FTP_SKIP_PASV_IP, true);
+                curl_setopt($ch, CURLOPT_FTP_CREATE_MISSING_DIRS, true);
+                
+                if ($session['type'] === 'ftps' || $session['type'] === 'ftpse') {
+                    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+                    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+                }
+                
+                $curlResult = curl_exec($ch);
+                $curlError  = curl_error($ch);
+                $errno      = curl_errno($ch);
+                curl_close($ch);
+                
+                if ($errno === 0) { $success = true; break; }
+                usleep(500000);
+            }
+            fclose($localfile);
+            if (!$success) sendError('Failed to upload file (cURL fallback failed: ' . $curlError . ')');
+        } elseif (!$success) {
+            sendError('Failed to upload file (Standard FTP blocked and cURL unavailable)');
+        }
+    }
+    sendSuccess(['message' => 'File uploaded successfully', 'file' => $remoteName, 'size' => $file['size']]);
+} catch (Exception $e) {
+    sendError('Upload failed: ' . $e->getMessage(), 500);
+}
+?>
                 curl_setopt($ch, CURLOPT_FTP_SKIP_PASV_IP, true);
                 curl_setopt($ch, CURLOPT_FTP_CREATE_MISSING_DIRS, true);
                 

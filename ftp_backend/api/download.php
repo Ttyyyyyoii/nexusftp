@@ -3,8 +3,7 @@ require_once __DIR__ . '/../config.php';
 
 // Helpers for recursive folder download
 function addDirToZipSFTP($sftp, $remoteDir, $zip, $localDir, &$tempZipFiles) {
-    $sftpResId = is_resource($sftp) ? (int)$sftp : spl_object_id($sftp);
-    $sftpPath  = "ssh2.sftp://{$sftpResId}{$remoteDir}";
+    $sftpPath = "ssh2.sftp://" . intval($sftp) . $remoteDir;
     $dir = @opendir($sftpPath);
     if (!$dir) return;
     while (($file = readdir($dir)) !== false) {
@@ -17,7 +16,7 @@ function addDirToZipSFTP($sftp, $remoteDir, $zip, $localDir, &$tempZipFiles) {
             addDirToZipSFTP($sftp, $remoteItem, $zip, $localItem, $tempZipFiles);
         } else {
             $tmpFile = tempnam(sys_get_temp_dir(), 'nex_dl_');
-            $stream = @fopen("ssh2.sftp://{$sftpResId}{$remoteItem}", 'r');
+            $stream = @fopen("ssh2.sftp://" . intval($sftp) . $remoteItem, 'r');
             if ($stream) {
                 $local = fopen($tmpFile, 'w');
                 while (!feof($stream)) fwrite($local, fread($stream, 8192));
@@ -98,8 +97,7 @@ try {
         $connection = ssh2_connect($session['host'], $session['port']);
         ssh2_auth_password($connection, $session['username'], $password);
         $sftp = ssh2_sftp($connection);
-        $sftpResId = is_resource($sftp) ? (int)$sftp : spl_object_id($sftp);
-
+        
         if ($isDirectory) {
             $zip->addEmptyDir($remoteName);
             addDirToZipSFTP($sftp, $targetRemoteDir, $zip, $remoteName, $tempZipFiles);
@@ -107,10 +105,9 @@ try {
             $remoteName .= '.zip';
             $inline = false;
         } else {
-            $normalBase = '/' . trim($remotePath, '/');
-            $remoteFile = $normalBase . '/' . ltrim($remoteName, '/');
-            $stream = @fopen("ssh2.sftp://{$sftpResId}{$remoteFile}", 'r');
-            if (!$stream) sendError('Impossible d\'ouvrir le fichier distant');
+            $remoteFile = $remotePath . '/' . $remoteName;
+            $stream = @fopen("ssh2.sftp://" . intval($sftp) . $remoteFile, 'r');
+            if (!$stream) sendError('Cannot open remote file');
             $local = fopen($tempFile, 'w');
             while (!feof($stream)) fwrite($local, fread($stream, CHUNK_SIZE));
             fclose($stream); fclose($local);

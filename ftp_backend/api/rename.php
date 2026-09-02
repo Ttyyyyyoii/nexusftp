@@ -18,10 +18,7 @@ try {
         $connection = ssh2_connect($session['host'], $session['port']);
         ssh2_auth_password($connection, $session['username'], $password);
         $sftp = ssh2_sftp($connection);
-        $basePath = '/' . trim($path, '/');
-        $oldSftpPath = $basePath . '/' . ltrim($oldName, '/');
-        $newSftpPath = $basePath . '/' . ltrim($newName, '/');
-        $success = ssh2_sftp_rename($sftp, $oldSftpPath, $newSftpPath);
+        $success = ssh2_sftp_rename($sftp, $oldPath, $newPath);
     } else {
         $timeout = 30;
         if ($session['type'] === 'ftps' || $session['type'] === 'ftpse') $conn = ftp_ssl_connect($session['host'], $session['port'], $timeout);

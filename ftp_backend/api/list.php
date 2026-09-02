@@ -44,8 +44,7 @@ if ($session['type'] === 'sftp') {
             $debugLog['sftp_subsystem'] = (bool) $sftp;
 
             if ($sftp) {
-                $sftpResId = is_resource($sftp) ? (int)$sftp : spl_object_id($sftp);
-                $sftpPath  = "ssh2.sftp://{$sftpResId}{$path}";
+                $sftpPath = "ssh2.sftp://" . intval($sftp) . $path;
                 $dir = @opendir($sftpPath);
                 $debugLog['opendir_ok'] = (bool) $dir;
 
