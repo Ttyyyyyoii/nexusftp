@@ -3,7 +3,7 @@ require_once __DIR__ . '/../config.php';
 
 // Helpers for recursive folder download
 function addDirToZipSFTP($sftp, $remoteDir, $zip, $localDir, &$tempZipFiles) {
-    $sftpResId = (int)(string) $sftp;
+    $sftpResId = is_resource($sftp) ? (int)$sftp : spl_object_id($sftp);
     $sftpPath  = "ssh2.sftp://{$sftpResId}{$remoteDir}";
     $dir = @opendir($sftpPath);
     if (!$dir) return;
@@ -98,7 +98,7 @@ try {
         $connection = ssh2_connect($session['host'], $session['port']);
         ssh2_auth_password($connection, $session['username'], $password);
         $sftp = ssh2_sftp($connection);
-        $sftpResId = (int)(string) $sftp;
+        $sftpResId = is_resource($sftp) ? (int)$sftp : spl_object_id($sftp);
 
         if ($isDirectory) {
             $zip->addEmptyDir($remoteName);

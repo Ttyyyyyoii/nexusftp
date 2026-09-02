@@ -299,7 +299,7 @@ function deleteFTPDir(&$conn, $path, $session, $password, &$deleteLog) {
 }
 
 function deleteSFTPDir($sftp, $path) {
-    $sftpResId = (int)(string) $sftp;
+    $sftpResId = is_resource($sftp) ? (int)$sftp : spl_object_id($sftp);
     $dir = @opendir("ssh2.sftp://{$sftpResId}{$path}");
     if ($dir) {
         while (($file = readdir($dir)) !== false) {

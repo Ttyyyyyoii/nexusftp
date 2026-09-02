@@ -36,7 +36,7 @@ try {
         $connection = ssh2_connect($session['host'], $session['port']);
         ssh2_auth_password($connection, $session['username'], $password);
         $sftp = ssh2_sftp($connection);
-        $sftpResId = (int)(string) $sftp;
+        $sftpResId = is_resource($sftp) ? (int)$sftp : spl_object_id($sftp);
 
         // Crée l'arborescence distante si nécessaire (silencieux si elle existe déjà)
         $normalizedPath = '/' . trim($remotePath, '/');
