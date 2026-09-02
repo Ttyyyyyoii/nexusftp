@@ -322,7 +322,7 @@ export const useConnectionStore = defineStore('connection', {
                   try {
                     const data = JSON.parse(line.substring(6));
                     if (data.status === 'progress') {
-                      onProgress(data.message, data.deletedCount);
+                      onProgress(data);
                     } else if (data.success === false) {
                       throw new Error(data.message || 'Failed to delete');
                     } else if (data.success === true) {

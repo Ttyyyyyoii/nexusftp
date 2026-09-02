@@ -120,17 +120,21 @@
           <h3 class="text-lg font-bold text-surface-900 dark:text-white mb-2">{{ globalLoader.title }}</h3>
           <p class="text-sm text-surface-500 dark:text-surface-400 mb-4">{{ globalLoader.message }}</p>
           
-          <div v-if="globalLoader.total && globalLoader.total > 1" class="w-full flex flex-col gap-1">
-            <div class="w-full bg-surface-100 dark:bg-surface-700 rounded-full h-2">
-              <div class="bg-primary-500 h-2 rounded-full transition-all duration-300" :style="{ width: `${(globalLoader.progress / globalLoader.total) * 100}%` }"></div>
+          <!-- Barre de progression sur 100% -->
+          <div v-if="globalLoader.showProgress" class="w-full flex flex-col gap-2 mt-2">
+            <div class="w-full bg-surface-100 dark:bg-surface-700 rounded-full h-3 overflow-hidden p-0.5 border border-surface-200 dark:border-surface-600">
+              <div 
+                class="bg-gradient-to-r from-rose-500 to-amber-500 h-full rounded-full transition-all duration-200" 
+                :style="{ width: `${globalLoader.percent || 0}%` }"
+              ></div>
             </div>
-            <p class="text-xs text-surface-400 font-medium text-right">
-              {{ Math.round((globalLoader.progress / globalLoader.total) * 100) }}%
-            </p>
-          </div>
-          <div v-else-if="globalLoader.showIndeterminate" class="w-full flex flex-col gap-1">
-            <div class="w-full bg-surface-100 dark:bg-surface-700 rounded-full h-2 overflow-hidden relative">
-              <div class="absolute inset-y-0 left-0 bg-primary-500 rounded-full w-1/3 animate-indeterminate"></div>
+            <div class="flex justify-between items-center text-xs font-semibold px-0.5">
+              <span class="text-surface-500 dark:text-surface-400">
+                {{ globalLoader.progress }} / {{ globalLoader.total }} éléments
+              </span>
+              <span class="text-rose-600 dark:text-rose-400 font-black text-sm">
+                {{ globalLoader.percent || 0 }}%
+              </span>
             </div>
           </div>
         </div>
@@ -618,20 +622,31 @@ export default {
       this.globalLoader = { 
         show: true, 
         title: 'Suppression en cours', 
-        message: `Préparation de la suppression...`,
+        message: 'Inventaire des éléments...',
         progress: 0,
-        total: 0,
-        showIndeterminate: true
+        total: total,
+        percent: 0,
+        showProgress: true
       };
       let successCount = 0;
       try { 
         const items = this.filesToDelete.map(f => ({ name: f.name, isDirectory: f.isDirectory }));
-        this.globalLoader.message = `Suppression en cours...`;
         await this.connectionStore.deleteRemoteItems(
           items, 
           this.connectionStore.currentPath, 
-          (progressMsg, count) => {
-            this.globalLoader.message = count ? `${progressMsg} (${count} fichiers parcourus)` : progressMsg;
+          (data) => {
+            if (data && typeof data === 'object') {
+              if (data.message) this.globalLoader.message = data.message;
+              if (data.total !== undefined && data.total > 0) this.globalLoader.total = data.total;
+              if (data.progress !== undefined) this.globalLoader.progress = data.progress;
+              if (data.percent !== undefined) {
+                this.globalLoader.percent = data.percent;
+              } else if (this.globalLoader.total > 0) {
+                this.globalLoader.percent = Math.min(100, Math.round((this.globalLoader.progress / this.globalLoader.total) * 100));
+              }
+            } else if (typeof data === 'string') {
+              this.globalLoader.message = data;
+            }
           }
         ); 
         successCount = items.length;
