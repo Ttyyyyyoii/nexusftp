@@ -16,6 +16,7 @@ try {
         $connection = ssh2_connect($session['host'], $session['port']);
         ssh2_auth_password($connection, $session['username'], $password);
         $sftp = ssh2_sftp($connection);
+        $fullPath = '/' . trim($path, '/') . '/' . trim($name, '/');
         $success = ssh2_sftp_mkdir($sftp, $fullPath, 0755, true);
     } else {
         $timeout = 30;

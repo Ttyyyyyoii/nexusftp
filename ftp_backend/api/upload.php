@@ -36,13 +36,15 @@ try {
         $connection = ssh2_connect($session['host'], $session['port']);
         ssh2_auth_password($connection, $session['username'], $password);
         $sftp = ssh2_sftp($connection);
-        
-        // Create remote directory tree if needed (silent, ignore if already exists)
-        @ssh2_sftp_mkdir($sftp, $remotePath, 0755, true);
-        
-        $remoteFile = rtrim($remotePath, '/') . '/' . $remoteName;
-        $stream = @fopen("ssh2.sftp://" . intval($sftp) . $remoteFile, 'w');
-        if (!$stream) sendError("Cannot create remote file: " . $remoteFile);
+        $sftpResId = (int)(string) $sftp;
+
+        // Crée l'arborescence distante si nécessaire (silencieux si elle existe déjà)
+        $normalizedPath = '/' . trim($remotePath, '/');
+        @ssh2_sftp_mkdir($sftp, $normalizedPath, 0755, true);
+
+        $remoteFile = rtrim($normalizedPath, '/') . '/' . ltrim($remoteName, '/');
+        $stream = @fopen("ssh2.sftp://{$sftpResId}{$remoteFile}", 'w');
+        if (!$stream) sendError("Impossible de créer le fichier distant : " . $remoteFile);
         $local = fopen($file['tmp_name'], 'r');
         while (!feof($local)) fwrite($stream, fread($local, CHUNK_SIZE));
         fclose($local); fclose($stream);

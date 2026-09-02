@@ -27,8 +27,14 @@ if ($session['type'] === 'sftp') {
     if ($connection && @ssh2_auth_password($connection, $session['username'], $password)) {
         $sftp = @ssh2_sftp($connection);
         if ($sftp) {
-            $sftpPath = "ssh2.sftp://" . intval($sftp) . $fullPath;
-            $success = @file_put_contents($sftpPath, '') !== false;
+            $sftpResId  = (int)(string) $sftp;
+            $sftpPath   = "ssh2.sftp://{$sftpResId}{$fullPath}";
+            $fh = @fopen($sftpPath, 'w');
+            if ($fh) {
+                fwrite($fh, ' ');
+                fclose($fh);
+                $success = true;
+            }
         }
     }
 } else {

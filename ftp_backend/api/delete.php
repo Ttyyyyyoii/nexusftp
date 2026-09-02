@@ -299,18 +299,19 @@ function deleteFTPDir(&$conn, $path, $session, $password, &$deleteLog) {
 }
 
 function deleteSFTPDir($sftp, $path) {
-    $dir = @opendir("ssh2.sftp://" . intval($sftp) . $path);
-    if ($dir) { 
-        while (($file = readdir($dir)) !== false) { 
-            if ($file === '.' || $file === '..') continue; 
-            $full = $path.'/'.$file; 
+    $sftpResId = (int)(string) $sftp;
+    $dir = @opendir("ssh2.sftp://{$sftpResId}{$path}");
+    if ($dir) {
+        while (($file = readdir($dir)) !== false) {
+            if ($file === '.' || $file === '..') continue;
+            $full = rtrim($path, '/') . '/' . $file;
             sendStreamProgress("Suppression de $file...");
-            $stat = ssh2_sftp_stat($sftp, $full); 
-            if ($stat && ($stat['mode'] & 0040000)) deleteSFTPDir($sftp, $full); 
-            else ssh2_sftp_unlink($sftp, $full); 
-        } 
-        closedir($dir); 
+            $stat = @ssh2_sftp_stat($sftp, $full);
+            if ($stat && ($stat['mode'] & 0040000)) deleteSFTPDir($sftp, $full);
+            else @ssh2_sftp_unlink($sftp, $full);
+        }
+        closedir($dir);
     }
-    ssh2_sftp_rmdir($sftp, $path);
+    @ssh2_sftp_rmdir($sftp, $path);
 }
 ?>
