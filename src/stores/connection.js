@@ -98,7 +98,7 @@ export const useConnectionStore = defineStore('connection', {
           throw new Error(response.data.message || 'Connection failed')
         }
       } catch (err) {
-        this.error = err.message || 'Failed to connect'
+        this.error = err.response?.data?.message || err.message || 'Failed to connect'
         return { success: false, error: this.error }
       } finally {
         this.isConnecting = false
@@ -192,13 +192,17 @@ export const useConnectionStore = defineStore('connection', {
                   return await this.listRemotePath(path)
                 }
               } catch (reconnectErr) {
-                console.error('Auto-reconnect failed', reconnectErr)
+                const reconnectMsg = reconnectErr.response?.data?.message || reconnectErr.message
+                console.error('Auto-reconnect failed:', reconnectMsg, reconnectErr)
+                this.error = reconnectMsg
+                return []
               }
             }
           }
         }
-        console.error('List error:', err)
-        this.error = err.message
+        const listMsg = err.response?.data?.message || err.message
+        console.error('List error:', listMsg, err)
+        this.error = listMsg
       }
       return []
     },
