@@ -175,29 +175,36 @@ export const useConnectionStore = defineStore('connection', {
         if (err.response && err.response.status === 401) {
           // Session expiree ! Reconnexion automatique transparente
           const info = activeSession.connectionInfo
-          if (info && info.password) {
-            const pass = this.getDecryptedPassword(info.password)
-            if (pass) {
-              try {
-                const reconnectRes = await axios.post(`${API_BASE}/connect.php`, {
-                  host: info.host, port: info.port, username: info.username,
-                  password: pass, type: info.type, passive: true
-                })
-                if (reconnectRes.data.success) {
-                  // Mettre a jour le sessionId existant
-                  activeSession.sessionId = reconnectRes.data.sessionId
-                  this.activeSessionId = activeSession.sessionId
-                  this.persist()
-                  // Retenter le listing
-                  return await this.listRemotePath(path)
-                }
-              } catch (reconnectErr) {
-                const reconnectMsg = reconnectErr.response?.data?.message || reconnectErr.message
-                console.error('Auto-reconnect failed:', reconnectMsg, reconnectErr)
-                this.error = reconnectMsg
-                return []
+          const pass = info && info.password ? this.getDecryptedPassword(info.password) : ''
+          if (pass) {
+            try {
+              const reconnectRes = await axios.post(`${API_BASE}/connect.php`, {
+                host: info.host, port: info.port, username: info.username,
+                password: pass, type: info.type, passive: true
+              })
+              if (reconnectRes.data.success) {
+                // Mettre a jour le sessionId existant
+                activeSession.sessionId = reconnectRes.data.sessionId
+                this.activeSessionId = activeSession.sessionId
+                this.persist()
+                // Retenter le listing
+                return await this.listRemotePath(path)
               }
+            } catch (reconnectErr) {
+              const reconnectMsg = reconnectErr.response?.data?.message || reconnectErr.message
+              console.error('Auto-reconnect failed:', reconnectMsg, reconnectErr)
+              this.error = reconnectMsg
+              this.sessions = this.sessions.filter(s => s.sessionId !== activeSession.sessionId)
+              this.activeSessionId = this.sessions.length > 0 ? this.sessions[this.sessions.length - 1].sessionId : null
+              this.persist()
+              return []
             }
+          } else {
+            this.error = 'Session expirée. Veuillez vous reconnecter.'
+            this.sessions = this.sessions.filter(s => s.sessionId !== activeSession.sessionId)
+            this.activeSessionId = this.sessions.length > 0 ? this.sessions[this.sessions.length - 1].sessionId : null
+            this.persist()
+            return []
           }
         }
         const listMsg = err.response?.data?.message || err.message
